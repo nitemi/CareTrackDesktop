@@ -1,111 +1,27 @@
-﻿using CareTrackDesktop.Api;
-using Microsoft.Web.WebView2.Core;
+﻿using Microsoft.Web.WebView2.Core;
 using System;
-using System.IO;
 using System.Windows;
 
 namespace CareTrackDesktop
 {
     public partial class MainWindow : Window
     {
-        private readonly LocalApi _localApi = new LocalApi();
-
         public MainWindow()
         {
             InitializeComponent();
+            InitializeWebView();
         }
 
-        private async void Window_Loaded(object sender, RoutedEventArgs e)
+        private async void InitializeWebView()
         {
-            // Start local API
-            await _localApi.StartAsync();
+            // Initialize the WebView2 environment
+            await webView.EnsureCoreWebView2Async();
 
-            // Initialize WebView2
-            await InitializeWebView();
-        }
-
-        private async Task InitializeWebView()
-        {
-            try
-            {
-                await webView.EnsureCoreWebView2Async();
-
-                webView.NavigationStarting += (s, e) =>
-                {
-                    loadingText.Visibility = Visibility.Visible;
-                    webView.Visibility = Visibility.Hidden;
-                };
-
-                webView.NavigationCompleted += (s, e) =>
-                {
-                    if (e.IsSuccess)
-                    {
-                        loadingText.Visibility = Visibility.Hidden;
-                        webView.Visibility = Visibility.Visible;
-                    }
-                    else
-                    {
-                        loadingText.Text = $"Failed to load SPA: {e.WebErrorStatus}";
-                    }
-                };
-
-                // Load local SPA
-                var indexPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "spa", "index.html");
-                webView.CoreWebView2.Navigate(new Uri(indexPath).AbsoluteUri);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Error initializing WebView2: " + ex.Message);
-            }
+            // Navigate to your deployed Vue SPA URL
+            webView.CoreWebView2.Navigate("https://caretrackkhealth-001-site1.site4future.com/");
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-//using Microsoft.Web.WebView2.Core;
-//using System;
-//using System.Windows;
-
-//namespace CareTrackDesktop
-//{
-//    public partial class MainWindow : Window
-//    {
-//        public MainWindow()
-//        {
-//            InitializeComponent();
-//            InitializeWebView();
-//        }
-
-//        private async void InitializeWebView()
-//        {
-//            // Initialize the WebView2 environment
-//            await webView.EnsureCoreWebView2Async();
-
-//            // Navigate to your deployed Vue SPA URL
-//            webView.CoreWebView2.Navigate("https://caretrackkhealth-001-site1.site4future.com/");
-//        }
-//    }
-//}
 
 
 
