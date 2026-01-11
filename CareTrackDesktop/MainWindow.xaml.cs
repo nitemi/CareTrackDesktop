@@ -28,8 +28,24 @@ namespace CareTrackDesktop
         {
             try
             {
+                // Ensure CoreWebView2 is ready
                 await webView.EnsureCoreWebView2Async();
 
+                // Map your local wwwroot folder to a fake HTTPS hostname
+                var wwwrootPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot");
+                webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                    "app.local",                    // virtual host name
+                    wwwrootPath,                    // local folder
+                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow
+                );
+
+                // Optional: DevTools to debug issues
+                webView.CoreWebView2.OpenDevToolsWindow();
+
+                // Navigate to your SPA using the virtual host
+                webView.Source = new Uri("https://app.local/index.html");
+
+                // Show loading text until page is ready
                 webView.NavigationStarting += (s, e) =>
                 {
                     loadingText.Visibility = Visibility.Visible;
@@ -48,10 +64,6 @@ namespace CareTrackDesktop
                         loadingText.Text = $"Failed to load SPA: {e.WebErrorStatus}";
                     }
                 };
-
-                // Load local SPA
-                var indexPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "spa", "index.html");
-                webView.CoreWebView2.Navigate(new Uri(indexPath).AbsoluteUri);
             }
             catch (Exception ex)
             {
@@ -60,6 +72,77 @@ namespace CareTrackDesktop
         }
     }
 }
+//            try
+//            {
+//                await webView.EnsureCoreWebView2Async();
+
+//                webView.NavigationStarting += (s, e) =>
+//                {
+//                    loadingText.Visibility = Visibility.Visible;
+//                    webView.Visibility = Visibility.Hidden;
+//                };
+
+//                webView.NavigationCompleted += (s, e) =>
+//                {
+//                    if (e.IsSuccess)
+//                    {
+//                        loadingText.Visibility = Visibility.Hidden;
+//                        webView.Visibility = Visibility.Visible;
+//                    }
+//                    else
+//                    {
+//                        loadingText.Text = $"Failed to load SPA: {e.WebErrorStatus}";
+//                    }
+//                };
+
+//                // Load local SPA
+//                //var indexPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "index.html");
+//                //webView.CoreWebView2.Navigate(new Uri(indexPath).AbsoluteUri);
+//                //var indexPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "index.html");
+//                //if (!File.Exists(indexPath))
+//                //    MessageBox.Show("File not found: " + indexPath);
+
+
+//                //                var indexPath = Path.Combine(
+//                //    AppDomain.CurrentDomain.BaseDirectory,
+//                //    "wwwroot",
+//                //    "index.html"
+//                //);
+
+//                //                if (!File.Exists(indexPath))
+//                //                {
+//                //                    MessageBox.Show("File not found: " + indexPath);
+//                //                    return;
+//                //                }
+
+//                //                webView.CoreWebView2.Navigate(
+//                //                    new Uri(indexPath).AbsoluteUri
+//                //                );
+
+
+//                var indexPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "index.html");
+//                //webView.CoreWebView2.Navigate(new Uri(indexPath).AbsoluteUri);
+
+//                // Optional: open DevTools to debug
+//                // Map wwwroot folder to virtual host "app.local"
+//                webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+//                    "app.local",
+//                    Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot"),
+//                    Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow
+//                );
+
+//                // Navigate using the virtual host
+//                webView.Source = new Uri("https://app.local/index.html");
+
+
+//            }
+//            catch (Exception ex)
+//            {
+//                MessageBox.Show("Error initializing WebView2: " + ex.Message);
+//            }
+//        }
+//    }
+//}
 
 
 

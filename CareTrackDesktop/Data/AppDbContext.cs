@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
 
 namespace CareTrackDesktop.Data
@@ -8,6 +9,9 @@ namespace CareTrackDesktop.Data
     {
         public DbSet<User> Users { get; set; }
         public DbSet<Transaction> Transactions { get; set; }
+        public DbSet<Patient> Patients { get; set; }
+        public DbSet<Doctor> Doctors { get; set; }
+        public DbSet<Nurse> Nurses { get; set; }
 
         private readonly string _dbPath;
 
@@ -26,9 +30,12 @@ namespace CareTrackDesktop.Data
 
     public class User
     {
-        public int Id { get; set; }
-        public string Username { get; set; } = "";
-        public string PasswordHash { get; set; } = "";
+        [Key]
+        public string? Email { get; set; }
+        public string? UserId { get; set; }
+        public string? Password { get; set; }
+        public string? HospitalName { get; set; }
+        public string? PhoneNumber { get; set; }
     }
 
     public class Transaction
@@ -38,5 +45,32 @@ namespace CareTrackDesktop.Data
         public decimal Amount { get; set; }
         public bool IsSynced { get; set; } = false;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    public class Patient
+    {
+        public int Id { get; set; }
+        public string? UserId { get; set; }
+        public string? FullName { get; set; }
+        public DateTime? DateIn { get; set; }
+        public string? DoctorAssigned { get; set; }
+        public bool IsAdmitted { get; set; }
+        public string? RoomNumber { get; set; }
+        public bool IsSynced { get; set; } = false;
+    }
+
+    public class Doctor
+    {
+        public int Id { get; set; }
+        public string? FullName { get; set; }
+        public string? Specialization { get; set; }
+        public bool IsSynced { get; set; } = false;
+    }
+
+    public class Nurse
+    {
+        public int Id { get; set; }
+        public string? FullName { get; set; }
+        public bool IsSynced { get; set; } = false;
     }
 }

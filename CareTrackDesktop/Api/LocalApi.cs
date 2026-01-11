@@ -12,59 +12,204 @@ namespace CareTrackDesktop.Api
     {
         private IHost? _apiHost;
         private readonly HttpClient _httpClient = new HttpClient();
-        private readonly string _remoteTransactionUrl = "https://caretrackkhealth-001-site1.site4future.com/api/transactions";
-        private readonly string _remoteUserUrl = "https://caretrackkhealth-001-site1.site4future.com/api/users";
+        private readonly string _remoteTransactionUrl = "https://caretrackkhealth-001-site1.site4future.com";
+        private readonly string _remoteUserUrl = "https://caretrackkhealth-001-site1.site4future.com/api/Authentication/login";
 
         public async Task StartAsync()
         {
-            _apiHost = Host.CreateDefaultBuilder()
-                .ConfigureWebHost(webBuilder =>
-    {
-        webBuilder.UseKestrel()
-                  .UseUrls("http://localhost:5000")
-                  .Configure(app =>
-                  {
-                      var db = new AppDbContext();
+            var builder = WebApplication.CreateBuilder();
 
-                      // Login endpoint
-                      app.MapPost("/api/login", (User loginUser) =>
-                      {
-                          var user = db.Users.FirstOrDefault(u =>
-                              u.Username == loginUser.Username &&
-                              u.PasswordHash == loginUser.PasswordHash);
+            // Increase form limits for logo uploads
+            builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+            {
+                options.MultipartBodyLengthLimit = 10 * 1024 * 1024; // 10MB
+            });
 
-                          return user != null ? Results.Ok(user) : Results.BadRequest("Invalid credentials");
-                      });
+            // Enable CORS for WebView2 (app.local)
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowWebView2", policy =>
+                {
+                    policy.WithOrigins("https://app.local")
+                          .AllowAnyMethod()
+                          .AllowAnyHeader();
+                });
+            });
 
-                      // Register endpoint
-                      app.MapPost("/api/register", (User newUser) =>
-                      {
-                          if (db.Users.Any(u => u.Username == newUser.Username))
-                              return Results.BadRequest("User exists");
+            builder.WebHost.UseUrls("http://localhost:5000");
 
-                          db.Users.Add(newUser);
-                          db.SaveChanges();
-                          return Results.Ok(newUser);
-                      });
+            var app = builder.Build();
 
-                      // Transactions
-                      app.MapGet("/api/transactions", () => db.Transactions.ToList());
-                      app.MapPost("/api/transactions", (Transaction t) =>
-                      {
-                          db.Transactions.Add(t);
-                          db.SaveChanges();
-                          return Results.Ok(t);
-                      });
-                  });
-    })
-    .Build();
+            app.UseCors("AllowWebView2");
 
+            // Login endpoint
+            app.MapPost("/api/Authentication/login", (User loginUser) =>
+            {
+                using var db = new AppDbContext();
+                var user = db.Users.FirstOrDefault(u =>
+                    (u.UserId == loginUser.UserId || u.Email == loginUser.UserId) &&
+                    u.Password == loginUser.Password);
 
-            await _apiHost.StartAsync();
+                if (user != null)
+                {
+                    return Results.Ok(new { token = "offline-mode-token", user = user });
+                }
+                return Results.BadRequest("Invalid credentials");
+            });
+
+            // Dashboard Overview
+            app.MapGet("/api/Dashboards/Overview", () => 
+            {
+                using var db = new AppDbContext();
+                return new[]
+                {
+                    new { id = 1, title = "Total Doctors", activeCount = db.Doctors.Count(), inactiveCount = 0 },
+                    new { id = 2, title = "Total Nurses", activeCount = db.Nurses.Count(), inactiveCount = 0 },
+                    new { id = 3, title = "Total Patients", activeCount = db.Patients.Count(), inactiveCount = 0 },
+                    new { id = 4, title = "Available Beds", activeCount = 10, inactiveCount = 2 }
+                };
+            });
+
+            // Register endpoint (Handling multipart/form-data for offline)
+            app.MapPost("/api/Authentication/Onboarding", async (HttpRequest request) =>
+            {
+                try 
+                {
+                    using var db = new AppDbContext();
+                    var form = await request.ReadFormAsync();
+                    
+                    var email = form["email"].ToString();
+                    var password = form["password"].ToString();
+                    var hospitalName = form["Hospitalname"].ToString();
+                    var phoneNumber = form["PhoneNumber"].ToString();
+
+                    if (string.IsNullOrEmpty(email)) return Results.BadRequest("Email is required");
+
+                    if (db.Users.Any(u => u.Email == email))
+                        return Results.BadRequest("User already exists");
+
+                    var newUser = new User
+                    {
+                        Email = email,
+                        Password = password,
+                        HospitalName = hospitalName,
+                        PhoneNumber = phoneNumber,
+                        UserId = email // Use email as default ID for offline
+                    };
+
+                    db.Users.Add(newUser);
+                    db.SaveChanges();
+                    
+                    return Results.Ok(newUser);
+                }
+                catch (Exception ex)
+                {
+                    return Results.Problem(ex.Message);
+                }
+            });
+
+            // Patients
+            app.MapGet("/api/Dashboards/PatientDetails", () => 
+            {
+                using var db = new AppDbContext();
+                return db.Patients.ToList();
+            });
+
+            app.MapPost("/api/Dashboards/PatientDetails", (Patient p) => 
+            {
+                using var db = new AppDbContext();
+                db.Patients.Add(p);
+                db.SaveChanges();
+                return Results.Ok(p);
+            });
+
+            // Doctors
+            app.MapGet("/api/Doctors", () => 
+            {
+                using var db = new AppDbContext();
+                return db.Doctors.ToList();
+            });
+            
+            // Nurses
+            app.MapGet("/api/Nurses", () => 
+            {
+                using var db = new AppDbContext();
+                return db.Nurses.ToList();
+            });
+
+            // Transactions
+            app.MapGet("/api/transactions", () => 
+            {
+                using var db = new AppDbContext();
+                return db.Transactions.ToList();
+            });
+
+            app.MapPost("/api/transactions", (Transaction t) =>
+            {
+                using var db = new AppDbContext();
+                db.Transactions.Add(t);
+                db.SaveChanges();
+                return Results.Ok(t);
+            });
+
+            await app.StartAsync();
+
+            _apiHost = app; // WebApplication implements IHost
 
             // Start background sync loop
             _ = Task.Run(SyncLoop);
         }
+
+        //    public async Task StartAsync()
+        //    {
+        //        _apiHost = Host.CreateDefaultBuilder()
+        //            .ConfigureWebHostDefaults(webBuilder =>
+        //            {
+        //    webBuilder.UseKestrel()
+        //              .UseUrls("http://localhost:5000")
+        //              .Configure(app =>
+        //              {
+        //                  var db = new AppDbContext();
+
+        //                  // Login endpoint
+        //                  app.MapPost("/api/login", (User loginUser) =>
+        //                  {
+        //                      var user = db.Users.FirstOrDefault(u =>
+        //                          u.Username == loginUser.Username &&
+        //                          u.PasswordHash == loginUser.PasswordHash);
+
+        //                      return user != null ? Results.Ok(user) : Results.BadRequest("Invalid credentials");
+        //                  });
+
+        //                  // Register endpoint
+        //                  app.MapPost("/api/register", (User newUser) =>
+        //                  {
+        //                      if (db.Users.Any(u => u.Username == newUser.Username))
+        //                          return Results.BadRequest("User exists");
+
+        //                      db.Users.Add(newUser);
+        //                      db.SaveChanges();
+        //                      return Results.Ok(newUser);
+        //                  });
+
+        //                  // Transactions
+        //                  app.MapGet("/api/transactions", () => db.Transactions.ToList());
+        //                  app.MapPost("/api/transactions", (Transaction t) =>
+        //                  {
+        //                      db.Transactions.Add(t);
+        //                      db.SaveChanges();
+        //                      return Results.Ok(t);
+        //                  });
+        //              });
+        //})
+        //.Build();
+
+
+        //        await _apiHost.StartAsync();
+
+        //        // Start background sync loop
+        //        _ = Task.Run(SyncLoop);
+        //    }
 
         private async Task SyncLoop()
         {
